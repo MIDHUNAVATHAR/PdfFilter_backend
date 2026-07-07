@@ -3,9 +3,10 @@ import { UserRepository } from './user.repository';
 
 @Module({
   providers: [
+    UserRepository,
     {
       provide: 'UserRepository',
-      useClass: UserRepository,
+      useExisting: UserRepository,
     },
   ],
   exports: ['UserRepository'],

@@ -7,6 +7,13 @@ import { UserModule } from '../user/user.module';
 @Module({
   imports: [UserModule, JwtModule],
   controllers: [PdfController],
-  providers: [PdfService],
+  providers: [
+    PdfService,
+    {
+      provide: 'PdfService',
+      useExisting: PdfService,
+    },
+  ],
+  exports: ['PdfService'],
 })
 export class PdfModule {}

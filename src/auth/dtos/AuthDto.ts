@@ -29,16 +29,16 @@ export class SignupDto {
 
 export class VerifySignupDto {
   @IsNotEmpty()
-  email: string;
+  email!: string;
 
   @MinLength(6)
-  otp: string;
+  otp!: string;
 }
 
 export class ResendOtpDto {
   @IsEmail()
   @IsNotEmpty()
-  email: string;
+  email!: string;
 }
 
 export class ForgotPasswordDto {

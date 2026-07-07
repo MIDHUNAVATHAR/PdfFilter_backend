@@ -10,7 +10,13 @@ import { AuthController } from './auth.controller';
 @Module({
   imports: [UserModule, HashModule, EmailModule, OtpModule, JwtModule],
   controllers: [AuthController],
-  providers: [AuthService],
+  providers: [
+    AuthService,
+    {
+      provide: 'AuthService',
+      useExisting: AuthService,
+    },
+  ],
   exports: [],
 })
 export class AuthModule {}

@@ -11,7 +11,3 @@ export class BcryptHashService implements IHashService {
     return bcrypt.compare(data, hash);
   }
 }
-
-/*
-note : here im follow open closed principle, we dont need to edit the existing IHashService. we can implements IHashService in other hash libraries in future
-*/

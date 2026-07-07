@@ -8,39 +8,22 @@ export class OtpRepository implements IOtpRepository {
 
   async upsert(email: string, otp: string, expiresAt: Date): Promise<void> {
     await this._prisma.otp.upsert({
-      where: {
-        email,
-      },
-      update: {
-        otp,
-        expiresAt,
-      },
-      create: {
-        email,
-        otp,
-        expiresAt,
-      },
+      where: { email },
+      update: { otp, expiresAt },
+      create: { email, otp, expiresAt },
     });
   }
 
   async delete(email: string): Promise<void> {
     await this._prisma.otp.deleteMany({
-      where: {
-        email,
-      },
+      where: { email },
     });
   }
 
   async findValidOtp(email: string) {
     return await this._prisma.otp.findFirst({
-      where: {
-        email,
-        expiresAt: { gt: new Date() },
-      },
-      select: {
-        email: true,
-        otp: true,
-      },
+      where: { email, expiresAt: { gt: new Date() } },
+      select: { email: true, otp: true },
     });
   }
 }

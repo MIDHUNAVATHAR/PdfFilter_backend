@@ -6,7 +6,7 @@ import { Module } from '@nestjs/common';
     OtpRepository,
     {
       provide: 'OtpRepository',
-      useClass: OtpRepository,
+      useExisting: OtpRepository,
     },
   ],
   exports: ['OtpRepository'],

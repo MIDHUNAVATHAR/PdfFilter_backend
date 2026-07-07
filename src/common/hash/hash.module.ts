@@ -3,9 +3,10 @@ import { BcryptHashService } from './bcrypthash.service';
 
 @Module({
   providers: [
+    BcryptHashService,
     {
       provide: 'HashService',
-      useClass: BcryptHashService,
+      useExisting: BcryptHashService,
     },
   ],
   exports: ['HashService'],
