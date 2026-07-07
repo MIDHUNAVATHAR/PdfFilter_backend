@@ -34,12 +34,12 @@ import {
 } from './dtos/AuthDto';
 import type { IAuthService } from './auth.service.interface';
 
-const isProduction = process.env.NODE_ENV === 'production';
+//const isProduction = process.env.NODE_ENV === 'production';
 
 const authCookieOptions: CookieOptions = {
   httpOnly: true,
-  sameSite: isProduction ? 'none' : 'lax',
-  secure: isProduction,
+  sameSite:  'none' ,
+  secure: true,
   path: '/',
 };
 
