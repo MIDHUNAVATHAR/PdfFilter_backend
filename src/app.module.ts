@@ -5,9 +5,16 @@ import { AuthModule } from './auth/auth.module';
 import { UserModule } from './user/user.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { PdfModule } from './pdf/pdf.module';
+import { ScheduleModule } from '@nestjs/schedule';
 
 @Module({
-  imports: [AuthModule, UserModule, PrismaModule, PdfModule],
+  imports: [
+    ScheduleModule.forRoot(),
+    AuthModule,
+    UserModule,
+    PrismaModule,
+    PdfModule,
+  ],
   controllers: [AppController],
 
   providers: [AppService],

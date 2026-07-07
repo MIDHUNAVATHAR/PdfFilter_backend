@@ -1,13 +1,14 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
-import axios from 'axios';
+import { axiosInstance } from '../axios/axios.instance';
 import { IEmailService } from './email.service.interface';
+import { ERROR_MESSAGE } from '../../constants';
 
 @Injectable()
 export class BrevoEmailService implements IEmailService {
   async sendOtp(email: string, otp: string): Promise<void> {
     try {
-      await axios.post(
-        'https://api.brevo.com/v3/smtp/email',
+      await axiosInstance.post(
+        process.env.BREVO_API!,
         {
           sender: {
             name: process.env.MAIL_FROM_NAME,
@@ -37,7 +38,7 @@ export class BrevoEmailService implements IEmailService {
     } catch (error) {
       console.error('Brevo API Error:', error);
 
-      throw new InternalServerErrorException('Failed to send OTP email');
+      throw new InternalServerErrorException(ERROR_MESSAGE.SEND_OTP_FAIL);
     }
   }
 }

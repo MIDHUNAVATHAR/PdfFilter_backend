@@ -1,5 +1,3 @@
-/// <reference types="multer" />
-
 import {
   Injectable,
   BadRequestException,
@@ -13,58 +11,25 @@ import * as crypto from 'crypto';
 import { exec } from 'child_process';
 import { promisify } from 'util';
 import { PDFDocument } from 'pdf-lib';
+import { IPdfService } from './pdf.service.interface';
+import { ERROR_MESSAGE } from '../constants';
 
 const execPromise = promisify(exec);
 
 @Injectable()
-export class PdfService {
-  private readonly logger = new Logger(PdfService.name);
-  private readonly tempDir = path.join(process.cwd(), 'temp_uploads');
-
-  constructor() {
-    // Ensure temp directory exists
-    if (!fs.existsSync(this.tempDir)) {
-      fs.mkdirSync(this.tempDir, { recursive: true });
-    }
-
-    // Start periodic cleanup (every 15 minutes, delete folders older than 1 hour)
-    setInterval(
-      () => {
-        this.cleanupTempFiles();
-      },
-      15 * 60 * 1000,
-    );
-  }
-
-  private cleanupTempFiles(): void {
-    try {
-      if (!fs.existsSync(this.tempDir)) return;
-      const dirs = fs.readdirSync(this.tempDir);
-      const now = Date.now();
-      const oneHour = 60 * 60 * 1000;
-
-      for (const dir of dirs) {
-        const dirPath = path.join(this.tempDir, dir);
-        const stat = fs.statSync(dirPath);
-        if (stat.isDirectory() && now - stat.mtimeMs > oneHour) {
-          fs.rmSync(dirPath, { recursive: true, force: true });
-          this.logger.log(`Cleaned up temporary directory: ${dir}`);
-        }
-      }
-    } catch (error) {
-      this.logger.error('Failed to clean up temp files:', error);
-    }
-  }
+export class PdfService implements IPdfService {
+  private readonly _logger = new Logger(PdfService.name);
+  private readonly _tempDir = path.join(process.cwd(), 'temp_uploads');
 
   async uploadPdf(
     file: Express.Multer.File,
   ): Promise<{ pdfId: string; name: string; totalPages: number }> {
     if (!file) {
-      throw new BadRequestException('No file uploaded');
+      throw new BadRequestException(ERROR_MESSAGE.NO_FILE_UPLOAD);
     }
 
     const pdfId = crypto.randomUUID();
-    const pdfDir = path.join(this.tempDir, pdfId);
+    const pdfDir = path.join(this._tempDir, pdfId);
     fs.mkdirSync(pdfDir, { recursive: true });
 
     const originalPath = path.join(pdfDir, 'original.pdf');
@@ -75,7 +40,7 @@ export class PdfService {
       const totalPages = pdfDoc.getPageCount();
 
       if (totalPages === 0) {
-        throw new BadRequestException('PDF has no pages');
+        throw new BadRequestException(ERROR_MESSAGE.INVALID_PDF);
       }
 
       // Convert PDF to images using pdftoppm
@@ -83,24 +48,19 @@ export class PdfService {
       const cmd = `pdftoppm -png -r 100 "${originalPath}" "${outputPrefix}"`;
       await execPromise(cmd);
 
-      return {
-        pdfId,
-        name: file.originalname,
-        totalPages,
-      };
-    } catch (error: unknown) {
+      return { pdfId, name: file.originalname, totalPages };
+    } catch {
       // Clean up directory if failed
       fs.rmSync(pdfDir, { recursive: true, force: true });
-      const message = error instanceof Error ? error.message : String(error);
-      this.logger.error(`Failed to process uploaded PDF: ${message}`);
-      throw new InternalServerErrorException('Failed to process PDF');
+
+      throw new InternalServerErrorException(ERROR_MESSAGE.FAIL_PROCESS_PDF);
     }
   }
 
   getPageImage(pdfId: string, pageNumber: number): string {
-    const pdfDir = path.join(this.tempDir, pdfId);
+    const pdfDir = path.join(this._tempDir, pdfId);
     if (!fs.existsSync(pdfDir)) {
-      throw new NotFoundException('PDF session not found or expired');
+      throw new NotFoundException(ERROR_MESSAGE.PDF_SESSION_EXPIRED);
     }
 
     const files = fs.readdirSync(pdfDir);
@@ -108,7 +68,7 @@ export class PdfService {
     const match = files.find((f) => regex.test(f));
 
     if (!match) {
-      throw new NotFoundException(`Page ${pageNumber} image not found`);
+      throw new NotFoundException(ERROR_MESSAGE.PDF_PAGE_NOT_FOUND);
     }
 
     return path.join(pdfDir, match);
@@ -118,18 +78,18 @@ export class PdfService {
     pdfId: string,
     pages: number[],
   ): Promise<{ downloadUrl: string }> {
-    const pdfDir = path.join(this.tempDir, pdfId);
+    const pdfDir = path.join(this._tempDir, pdfId);
     if (!fs.existsSync(pdfDir)) {
-      throw new NotFoundException('PDF session not found or expired');
+      throw new NotFoundException(ERROR_MESSAGE.PDF_SESSION_EXPIRED);
     }
 
     const originalPath = path.join(pdfDir, 'original.pdf');
     if (!fs.existsSync(originalPath)) {
-      throw new NotFoundException('Original PDF file not found');
+      throw new NotFoundException(ERROR_MESSAGE.PDF_ORIGINAL_NOT_FOUND);
     }
 
     if (!pages || pages.length === 0) {
-      throw new BadRequestException('No pages selected for extraction');
+      throw new BadRequestException(ERROR_MESSAGE.INVALID_PDF);
     }
 
     try {
@@ -140,9 +100,7 @@ export class PdfService {
       // Validate selected pages
       for (const pageNum of pages) {
         if (pageNum < 1 || pageNum > totalPages) {
-          throw new BadRequestException(
-            `Invalid page number: ${pageNum}. Total pages: ${totalPages}`,
-          );
+          throw new BadRequestException(ERROR_MESSAGE.PDF_PAGE_NUM_INVALID);
         }
       }
 
@@ -159,29 +117,17 @@ export class PdfService {
       const extractedPath = path.join(pdfDir, 'extracted.pdf');
       fs.writeFileSync(extractedPath, extractedBytes);
 
-      return {
-        downloadUrl: `/pdf/download/${pdfId}`,
-      };
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.logger.error(`Failed to extract pages: ${message}`);
-      if (
-        error instanceof BadRequestException ||
-        error instanceof NotFoundException
-      ) {
-        throw error;
-      }
-      throw new InternalServerErrorException('Failed to extract PDF pages');
+      return { downloadUrl: `/pdf/download/${pdfId}` };
+    } catch {
+      throw new InternalServerErrorException(ERROR_MESSAGE.PDF_EXTRACT_FAIL);
     }
   }
 
   getExtractedPdfPath(pdfId: string): string {
-    const pdfDir = path.join(this.tempDir, pdfId);
+    const pdfDir = path.join(this._tempDir, pdfId);
     const extractedPath = path.join(pdfDir, 'extracted.pdf');
     if (!fs.existsSync(extractedPath)) {
-      throw new NotFoundException(
-        'Extracted PDF not found. Please extract first.',
-      );
+      throw new NotFoundException(ERROR_MESSAGE.EXTRACT_PDF_NOT_FOUND);
     }
     return extractedPath;
   }

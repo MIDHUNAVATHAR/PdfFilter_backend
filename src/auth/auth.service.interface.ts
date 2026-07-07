@@ -3,7 +3,10 @@ import {
   ResendOtpDto,
   SignupDto,
   VerifySignupDto,
-} from './dtos/SignupDto';
+  ResetPasswordDto,
+  VerifyForgotPasswordDto,
+  ForgotPasswordDto,
+} from './dtos/AuthDto';
 
 export interface IAuthService {
   signup(signupDto: SignupDto): Promise<void>;
@@ -16,4 +19,11 @@ export interface IAuthService {
   refresh(refreshToken: string): Promise<{
     accessToken: string;
   }>;
+  forgotPassword(forgotPasswordDto: ForgotPasswordDto): Promise<void>;
+
+  verifyForgotPassword(
+    verifyForgotPasswordDto: VerifyForgotPasswordDto,
+  ): Promise<void>;
+
+  resetPassword(resetPasswordDto: ResetPasswordDto): Promise<void>;
 }

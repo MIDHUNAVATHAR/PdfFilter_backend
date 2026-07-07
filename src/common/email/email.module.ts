@@ -3,9 +3,10 @@ import { BrevoEmailService } from './brevo.email.service';
 
 @Module({
   providers: [
+    BrevoEmailService,
     {
       provide: 'EmailService',
-      useClass: BrevoEmailService,
+      useExisting: BrevoEmailService,
     },
   ],
   exports: ['EmailService'],

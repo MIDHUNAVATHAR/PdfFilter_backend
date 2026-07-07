@@ -4,16 +4,19 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Inject,
   Post,
   Req,
   Res,
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
-import type { CookieOptions, Request, Response } from 'express';
-import type { User } from '@prisma/client';
+import type { CookieOptions, Response } from 'express';
+import type {
+  CookieRequest,
+  AuthenticatedRequest,
+} from './types/controller.types';
 import { JwtAuthGuard } from './jwt-auth.guard';
-import { AuthService } from './auth.service';
 import {
   AUTH_COOKIE,
   COOKIE_MAX_AGE,
@@ -28,7 +31,8 @@ import {
   SignupDto,
   VerifyForgotPasswordDto,
   VerifySignupDto,
-} from './dtos/SignupDto';
+} from './dtos/AuthDto';
+import type { IAuthService } from './auth.service.interface';
 
 const isProduction = process.env.NODE_ENV === 'production';
 
@@ -39,22 +43,20 @@ const authCookieOptions: CookieOptions = {
   path: '/',
 };
 
-type CookieRequest = Omit<Request, 'cookies'> & {
-  cookies?: Partial<Record<string, string>>;
-};
-
-type AuthenticatedRequest = Request & {
-  user: User;
-};
-
+/**
+ * initiate signup , create user record in database with verified: false and send otp to user's email for verification
+ */
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    @Inject('AuthService')
+    private readonly _authService: IAuthService,
+  ) {}
 
   @Post('signup')
   @HttpCode(HttpStatus.CREATED)
   async signup(@Body() signupDto: SignupDto) {
-    const result = await this.authService.signup(signupDto);
+    const result = await this._authService.signup(signupDto);
     return {
       status: RESPONSE_STATUS.SUCCESS,
       message: RESPONSE_MESSAGE.SIGNUP_INITIATE,
@@ -62,10 +64,13 @@ export class AuthController {
     };
   }
 
+  /**
+   * verify user's email with otp and mark verified:true
+   */
   @Post('verify-signup')
   @HttpCode(HttpStatus.OK)
   async verifySignup(@Body() verifySignupDto: VerifySignupDto) {
-    const result = await this.authService.verifySignup(verifySignupDto);
+    const result = await this._authService.verifySignup(verifySignupDto);
     return {
       status: RESPONSE_STATUS.SUCCESS,
       message: RESPONSE_MESSAGE.SIGNUP_VERIFY_SUCCESS,
@@ -73,10 +78,13 @@ export class AuthController {
     };
   }
 
+  /**
+   * resend otp
+   */
   @Post('resend-otp')
   @HttpCode(HttpStatus.OK)
   async resendOtp(@Body() resendOtpDto: ResendOtpDto) {
-    const result = await this.authService.resendOtp(resendOtpDto);
+    const result = await this._authService.resendOtp(resendOtpDto);
     return {
       status: RESPONSE_STATUS.SUCCESS,
       message: RESPONSE_MESSAGE.OTP_RESEND_SUCCESS,
@@ -84,10 +92,13 @@ export class AuthController {
     };
   }
 
+  /**
+   * forgot password . send otp to user's email for confirm email before reseting otp
+   */
   @Post('forgot-password')
   @HttpCode(HttpStatus.OK)
   async forgotPassword(@Body() forgotPasswordDto: ForgotPasswordDto) {
-    const result = await this.authService.forgotPassword(forgotPasswordDto);
+    const result = await this._authService.forgotPassword(forgotPasswordDto);
     return {
       status: RESPONSE_STATUS.SUCCESS,
       message: RESPONSE_MESSAGE.FORGOT_PASSWORD_OTP_SENT,
@@ -95,12 +106,15 @@ export class AuthController {
     };
   }
 
+  /***
+   * verify the user with email otp
+   */
   @Post('verify-forgot-password')
   @HttpCode(HttpStatus.OK)
   async verifyForgotPassword(
     @Body() verifyForgotPasswordDto: VerifyForgotPasswordDto,
   ) {
-    const result = await this.authService.verifyForgotPassword(
+    const result = await this._authService.verifyForgotPassword(
       verifyForgotPasswordDto,
     );
     return {
@@ -110,10 +124,13 @@ export class AuthController {
     };
   }
 
+  /***
+   * after verification user can able to create new password
+   */
   @Post('reset-password')
   @HttpCode(HttpStatus.OK)
   async resetPassword(@Body() resetPasswordDto: ResetPasswordDto) {
-    const result = await this.authService.resetPassword(resetPasswordDto);
+    const result = await this._authService.resetPassword(resetPasswordDto);
     return {
       status: RESPONSE_STATUS.SUCCESS,
       message: RESPONSE_MESSAGE.PASSWORD_RESET_SUCCESS,
@@ -121,13 +138,16 @@ export class AuthController {
     };
   }
 
+  /***
+   * login functionality
+   */
   @Post('login')
   @HttpCode(HttpStatus.OK)
   async login(
     @Body() loginDto: LoginDto,
     @Res({ passthrough: true }) response: Response,
   ) {
-    const result = await this.authService.login(loginDto);
+    const result = await this._authService.login(loginDto);
     const refreshTokenMaxAge = loginDto.remember_me
       ? COOKIE_MAX_AGE.REFRESH_TOKEN.REMEMBER_ME
       : COOKIE_MAX_AGE.REFRESH_TOKEN.DEFAULT;
@@ -147,6 +167,9 @@ export class AuthController {
     };
   }
 
+  /***
+   * logout functionality
+   */
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   logout(@Res({ passthrough: true }) response: Response) {
@@ -159,6 +182,9 @@ export class AuthController {
     };
   }
 
+  /***
+   * initial time , app loads, app make a api call to this endpoint.  here we use jwtauthguard for check token exists  and valid . so we return a successresponse.
+   */
   @Get('verify')
   @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
@@ -167,11 +193,14 @@ export class AuthController {
       status: RESPONSE_STATUS.SUCCESS,
       message: 'Token is valid',
       data: {
-        user: request.user,
+        user: { emai: request.user.email, name: request.user.fullName },
       },
     };
   }
 
+  /***
+   * refresh endpoint for refresh accesstoken with refresh token
+   */
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   async refresh(
@@ -183,7 +212,7 @@ export class AuthController {
       throw new UnauthorizedException('Refresh token not found');
     }
 
-    const result = await this.authService.refresh(refreshToken);
+    const result = await this._authService.refresh(refreshToken);
 
     response.cookie(AUTH_COOKIE.ACCESS_TOKEN, result.accessToken, {
       ...authCookieOptions,
@@ -192,7 +221,7 @@ export class AuthController {
 
     return {
       status: RESPONSE_STATUS.SUCCESS,
-      message: 'Token refreshed successfully',
+      message: RESPONSE_MESSAGE.TOKEN_REFRESH_SUCCESS,
     };
   }
 }

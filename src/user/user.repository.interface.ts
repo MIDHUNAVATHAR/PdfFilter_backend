@@ -1,6 +1,6 @@
 import { User } from '@prisma/client';
 import { BaseRepository } from '../common/baserepo/base.repository';
-import { SignupDto as CreateUserDto } from '../auth/dtos/SignupDto';
+import { SignupDto as CreateUserDto } from '../auth/dtos/AuthDto';
 
 export interface IUserRepository extends BaseRepository<
   User,
